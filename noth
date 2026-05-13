@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>الملاحظات</title>
+    <style>
+        body { background-color: #f2f2f7; font-family: sans-serif; margin: 0; padding: 10px; overflow-x: hidden; }
+        .container { max-width: 450px; margin: 0 auto; background: white; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .header { padding: 20px; border-bottom: 1px solid #efeff4; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; background: white; z-index: 10; }
+        .header h1 { font-size: 22px; margin: 0; color: #1c1c1e; cursor: pointer; }
+        #status-indicator { width: 8px; height: 8px; background: transparent; border-radius: 50%; position: fixed; top: 10px; right: 10px; z-index: 1000; }
+        #secretInput { display: none; border: 1px solid #007aff; border-radius: 5px; padding: 5px; font-size: 14px; outline: none; width: 80px; }
+        .notes-list { list-style: none; padding: 0; margin: 0; height: calc(100vh - 80px); overflow-y: auto; }
+        .note-item { padding: 15px 20px; border-bottom: 1px solid #f2f2f7; display: flex; align-items: center; }
+        .num { color: #8e8e93; width: 40px; font-weight: bold; }
+        .name { color: #1c1c1e; font-size: 18px; }
+        .magic-trigger { color: #007aff; font-size: 24px; cursor: pointer; padding: 10px; -webkit-tap-highlight-color: transparent; }
+    </style>
+</head>
+<body>
+
+<div id="status-indicator"></div>
+
+<div class="container">
+    <div class="header">
+        <h1 onclick="toggleInput(event)">الملاحظات</h1>
+        <input type="text" id="secretInput" placeholder="الاسم..." onblur="this.style.display='none'">
+        <!-- الضغط هنا يشغل الميكروفون بشكل دائم -->
+        <div class="magic-trigger" id="mic-btn" onclick="toggleMagic()">✎</div>
+    </div>
+    <div id="list" class="notes-list"></div>
+</div>
+
+<script>
+    let recognition;
+    let isListening = false;
+    let shouldBeListening = false; // متغير للتحكم في الحالة التي تريدها أنت
+
+    const listElement = document.getElementById('list');
+    const namesBase = ["محمد", "أحمد", "ياسين", "علي", "عمر", "يوسف", "حمزة", "إبراهيم", "خالد", "محمود", "كريم", "مصطفى", "عثمان", "بلال", "سعد", "صالح", "فهد", "وليد", "هاني", "ماجد", "سامي", "رائد", "منصور", "طلال", "عادل", "باسم", "نزار", "هشام", "زياد", "فارس", "أيمن", "أمين", "كمال", "جمال", "بدر", "سيف", "جابر", "طارق", "سليمان", "إسماعيل", "يحيى", "زكريا", "آدم", "نوح", "هارون", "داوود", "إدريس", "زيد", "معاذ", "أنس", "براء", "عمار", "ياسر", "تامر", "شادي", "وائل", "رامي", "نجم", "غسان", "باسل", "ماهر", "حاتم", "منير", "نادر", "سمير", "مجدي", "أدهم", "لؤي", "قصي", "عدي", "تميم", "كنان", "بيبرس", "يمان", "أوس", "إياد", "يزن", "بشر", "بشار", "راضي", "لطفي", "رفيق", "شريف", "عفيف", "رؤوف", "عصام", "فوزي", "ناجي", "راجي", "هادي", "ظافر", "مازن", "إحسان", "وجيه", "فتحي", "نور", "مريم", "سارة", "ليلى"];
+
+    for (let i = 1; i <= 100; i++) {
+        listElement.innerHTML += `<div class="note-item" id="item-${i}"><span class="num">${i}</span><span class="name" id="name-${i}">${namesBase[(i-1) % namesBase.length]}</span></div>`;
+    }
+
+    function toggleInput(e) {
+        e.stopPropagation();
+        const input = document.getElementById('secretInput');
+        input.style.display = (input.style.display === 'none') ? 'block' : 'none';
+        if(input.style.display === 'block') input.focus();
+    }
+
+    // دالة لتشغيل/إيقاف الميكروفون يدوياً
+    function toggleMagic() {
+        if (!isListening) {
+            shouldBeListening = true;
+            startRecognition();
+        } else {
+            shouldBeListening = false;
+            stopRecognition();
+        }
+    }
+
+    function startRecognition() {
+        const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!Speech) return;
+
+        recognition = new Speech();
+        recognition.lang = 'ar-SA';
+        recognition.interimResults = true;
+        recognition.continuous = true; // استمرار الاستماع حتى لو سكتّ
+
+        recognition.onstart = () => {
+            isListening = true;
+            document.getElementById('status-indicator').style.background = "#4cd964";
+            document.getElementById('mic-btn').style.opacity = "1";
+        };
+
+        recognition.onresult = (event) => {
+            const transcript = event.results[event.results.length - 1][0].transcript.toLowerCase();
+            let result = parseAnyNumber(transcript);
+            if (result) {
+                updateName(result);
+                // هنا حذفنا أمر التوقف (stopMagic) لكي يبقى مفتوحاً
+            }
+        };
+
+        recognition.onend = () => {
+            isListening = false;
+            // إذا توقف المتصفح تلقائياً وأنت لا تزال تريد الاستماع، أعد تشغيله
+            if (shouldBeListening) {
+                recognition.start();
+            } else {
+                document.getElementById('status-indicator').style.background = "transparent";
+                document.getElementById('mic-btn').style.opacity = "0.5";
+            }
+        };
+
+        recognition.start();
+    }
+
+    function stopRecognition() {
+        shouldBeListening = false;
+        if (recognition) recognition.stop();
+    }
+
+    function parseAnyNumber(text) {
+        const digitMatch = text.match(/\d+/);
+        if (digitMatch) return parseInt(digitMatch[0]);
+
+        const map = {
+            'واحد':1, 'أول':1, 'اول':1, 'إثنين':2, 'اثنان':2, 'تنين':2, 'ثاني':2, 'تاني':2,
+            'ثلاثة':3, 'ثلاث':3, 'ثالث':3, 'أربعة':4, 'اربعة':4, 'رابع':4, 'خمسة':5, 'خمس':5,
+            'ستة':6, 'ست':6, 'سبعة':7, 'سبع':7, 'ثمانية':8, 'تسعة':9, 'عشرة':10, 'عشرين':20,
+            'ثلاثين':30, 'أربعين':40, 'خمسين':50, 'ستين':60, 'سبعين':70, 'ثمانين':80, 'تسعين':90, 'مئة':100
+        };
+
+        for (let key in map) {
+            if (text.includes(key)) return map[key];
+        }
+        return null;
+    }
+
+    function updateName(num) {
+        if (num < 1 || num > 100) return;
+        const val = document.getElementById('secretInput').value.trim() || "سند";
+        const target = document.getElementById(`name-${num}`);
+        if (target) {
+            target.innerText = val;
+            target.style.color = "#007aff";
+            document.getElementById(`item-${num}`).scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+    }
+</script>
+</body>
+</html>
